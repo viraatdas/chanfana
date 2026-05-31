@@ -1,8 +1,187 @@
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
-import type { AnyZodObject, RouteParameter } from "./types";
+import type { AnyZodObject, ParameterType, RouteParameter } from "./types";
 
 extendZodWithOpenApi(z);
+
+type ParamsWithDefault = ParameterType & { default: {} | null };
+type ParamsWithRequiredFalse = ParameterType & { required: false };
+type OptionalParamResult<T extends z.ZodType, P extends ParameterType> = P extends ParamsWithRequiredFalse
+  ? z.ZodOptional<T>
+  : T;
+type ConvertParamsResult<T extends z.ZodType, P extends ParameterType> = P extends ParamsWithDefault
+  ? z.ZodDefault<OptionalParamResult<T, P>>
+  : OptionalParamResult<T, P>;
+
+export function convertParams<T extends z.ZodType>(field: T): T;
+export function convertParams<T extends z.ZodType, P extends ParameterType>(
+  field: T,
+  params: P,
+): ConvertParamsResult<T, P>;
+export function convertParams<T extends z.ZodType>(field: T, params?: ParameterType): z.ZodType {
+  let result: z.ZodType = field;
+
+  if (params?.required === false) {
+    result = result.optional();
+  }
+
+  if (params?.default !== undefined) {
+    result = result.default(params.default);
+  }
+
+  const openapiParams: Record<string, unknown> = {};
+  if (params?.example !== undefined) {
+    openapiParams.example = params.example;
+  }
+  if (params?.format) {
+    openapiParams.format = params.format;
+  }
+  if (params?.deprecated !== undefined) {
+    openapiParams.deprecated = params.deprecated;
+  }
+
+  if (Object.keys(openapiParams).length > 0) {
+    result = result.openapi(openapiParams);
+  }
+
+  if (params?.description) {
+    result = result.describe(params.description);
+  }
+
+  return result;
+}
+
+function convertMaybeParams<T extends z.ZodType>(field: T, params: ParameterType | undefined): z.ZodType {
+  if (params === undefined) {
+    return convertParams(field);
+  }
+
+  return convertParams(field, params);
+}
+
+function isZodType(schema: unknown): schema is z.ZodType {
+  return schema instanceof z.ZodType;
+}
+
+export function legacyTypeIntoZod<T extends z.ZodType>(type: T): T;
+export function legacyTypeIntoZod<T extends z.ZodType, P extends ParameterType>(
+  type: T,
+  params: P,
+): ConvertParamsResult<T, P>;
+export function legacyTypeIntoZod(type: unknown, params?: ParameterType): z.ZodType;
+export function legacyTypeIntoZod(type: unknown, params?: ParameterType): z.ZodType {
+  if (type === null) {
+    return Str({ required: false, ...params });
+  }
+
+  if (isZodType(type)) {
+    return convertMaybeParams(type, params);
+  }
+
+  if (type === String) {
+    return params === undefined ? Str() : Str(params);
+  }
+
+  if (typeof type === "string") {
+    return Str({ ...params, example: params?.example ?? type });
+  }
+
+  if (type === Number) {
+    return convertMaybeParams(z.number().openapi({ type: "number" }), params);
+  }
+
+  if (typeof type === "number") {
+    return convertParams(z.number().openapi({ type: "number" }), { ...params, example: params?.example ?? type });
+  }
+
+  if (type === Boolean) {
+    return convertMaybeParams(z.boolean().openapi({ type: "boolean" }), params);
+  }
+
+  if (typeof type === "boolean") {
+    return convertParams(z.boolean().openapi({ type: "boolean" }), { ...params, example: params?.example ?? type });
+  }
+
+  if (type === Date) {
+    return convertMaybeParams(
+      z.iso.datetime({
+        error: "Must be in the following format: YYYY-mm-ddTHH:MM:ssZ",
+      }),
+      params,
+    );
+  }
+
+  if (Array.isArray(type)) {
+    if (type.length === 0) {
+      throw new Error("Arr must have a type");
+    }
+
+    return params === undefined ? Arr(type[0]) : Arr(type[0], params);
+  }
+
+  if (typeof type === "object" && type !== null) {
+    return params === undefined ? Obj(type as Record<string, unknown>) : Obj(type as Record<string, unknown>, params);
+  }
+
+  if (typeof type === "function") {
+    return legacyTypeIntoZod(type(params));
+  }
+
+  throw new Error("Unsupported legacy type");
+}
+
+export function Str(): z.ZodString;
+export function Str<P extends ParameterType>(params: P): ConvertParamsResult<z.ZodString, P>;
+export function Str(params?: ParameterType): z.ZodType {
+  if (params === undefined) {
+    return convertParams(z.string());
+  }
+
+  return convertParams(z.string(), params);
+}
+
+export function Arr<T extends z.ZodType>(innerType: T): z.ZodArray<T>;
+export function Arr<T extends z.ZodType, P extends ParameterType>(
+  innerType: T,
+  params: P,
+): ConvertParamsResult<z.ZodArray<T>, P>;
+export function Arr(innerType: unknown): z.ZodArray<z.ZodType>;
+export function Arr<P extends ParameterType>(
+  innerType: unknown,
+  params: P,
+): ConvertParamsResult<z.ZodArray<z.ZodType>, P>;
+export function Arr(innerType: unknown, params?: ParameterType): z.ZodType {
+  const array = z.array(legacyTypeIntoZod(innerType));
+  if (params === undefined) {
+    return array;
+  }
+
+  return convertParams(array, params);
+}
+
+export function Obj<T extends z.ZodRawShape>(fields: T): z.ZodObject<T>;
+export function Obj<T extends z.ZodRawShape, P extends ParameterType>(
+  fields: T,
+  params: P,
+): ConvertParamsResult<z.ZodObject<T>, P>;
+export function Obj(fields: Record<string, unknown>): z.ZodObject<any>;
+export function Obj<P extends ParameterType>(
+  fields: Record<string, unknown>,
+  params: P,
+): ConvertParamsResult<z.ZodObject<any>, P>;
+export function Obj(fields: Record<string, unknown>, params?: ParameterType): z.ZodType {
+  const parsed: Record<string, z.ZodType> = {};
+  for (const [key, value] of Object.entries(fields)) {
+    parsed[key] = legacyTypeIntoZod(value);
+  }
+
+  const object = z.object(parsed);
+  if (params === undefined) {
+    return object;
+  }
+
+  return convertParams(object, params);
+}
 
 /**
  * Helper function to unwrap optional/nullable types and check instanceof.

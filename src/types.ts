@@ -95,6 +95,15 @@ export interface RouteOptions {
   urlParams: Array<string>;
 }
 
+export interface ParameterType {
+  default?: unknown;
+  description?: string;
+  example?: unknown;
+  format?: string;
+  required?: boolean;
+  deprecated?: boolean;
+}
+
 export type RequestTypes = {
   body?: ZodRequestBody;
   params?: AnyZodObject;
