@@ -41,7 +41,33 @@ describe("ReDoc UI", () => {
   it("should also strip double slashes in getSwaggerUI", () => {
     // Verify parity with getSwaggerUI for the same sanitization
     const html = getSwaggerUI("/api//openapi.json");
-    expect(html).toContain("url: '/api/openapi.json'");
+    expect(html).toContain('url: "/api/openapi.json"');
+  });
+
+  it("should use a custom favicon URL in generated UI HTML", () => {
+    const html = getSwaggerUI("/openapi.json", { faviconUrl: "/favicon.svg?theme=docs&mode=dark" });
+
+    expect(html).toContain('<link rel="shortcut icon" href="/favicon.svg?theme=docs&amp;mode=dark" />');
+  });
+
+  it("should omit the favicon link when faviconUrl is null", () => {
+    const html = getReDocUI("/openapi.json", { faviconUrl: null });
+
+    expect(html).not.toContain('rel="shortcut icon"');
+  });
+
+  it("should use a custom docs favicon URL for Swagger UI and ReDoc routes", async () => {
+    const router = fromHono(new Hono(), { docs_favicon_url: "/favicon.svg" });
+
+    const docsRequest = await router.fetch(new Request("http://localhost/docs"));
+    const redocRequest = await router.fetch(new Request("http://localhost/redocs"));
+    const docsHtml = await docsRequest.text();
+    const redocHtml = await redocRequest.text();
+
+    expect(docsRequest.status).toBe(200);
+    expect(redocRequest.status).toBe(200);
+    expect(docsHtml).toContain('<link rel="shortcut icon" href="/favicon.svg" />');
+    expect(redocHtml).toContain('<link rel="shortcut icon" href="/favicon.svg" />');
   });
 });
 

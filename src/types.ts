@@ -71,6 +71,7 @@ export interface RouterOptions {
   docs_url?: string | null;
   redoc_url?: string | null;
   openapi_url?: string | null;
+  docs_favicon_url?: string | null;
   raiseUnknownParameters?: boolean;
   generateOperationIds?: boolean;
   openapiVersion?: "3" | "3.1";

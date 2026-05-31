@@ -44,6 +44,7 @@ const openapi = fromHono(app, {
     docs_url: '/api/v1/docs',
     redoc_url: '/api/v1/redocs',
     openapi_url: '/api/v1/openapi.json',
+    docs_favicon_url: '/favicon.svg',
     openapiVersion: '3.1', // or '3' for OpenAPI v3.0.3
     generateOperationIds: true,
     raiseUnknownParameters: false,
@@ -139,6 +140,19 @@ These options control the URLs at which Chanfana serves the OpenAPI documentatio
 *   **`openapi_url`:** URL path to serve the raw OpenAPI JSON schema. Set to `null` to disable serving the OpenAPI schema.
 
 Chanfana automatically creates routes in your router to serve these documentation UIs and the OpenAPI schema at the specified URLs.
+
+### `docs_favicon_url`: Customizing the Documentation Favicon
+
+*   **Type:** `string | null`
+*   **Default:** Chanfana's built-in favicon
+
+The `docs_favicon_url` option controls the favicon used by the generated Swagger UI and ReDoc pages. Set it to a URL or data URI to use your own icon, or set it to `null` to omit the favicon link entirely.
+
+```typescript
+const openapi = fromHono(app, {
+    docs_favicon_url: '/favicon.svg',
+});
+```
 
 ### `openapiVersion`: Selecting OpenAPI Version (3 or 3.1)
 
@@ -318,7 +332,7 @@ Chanfana makes it easy to serve interactive API documentation using Swagger UI a
 
 Both Swagger UI and ReDoc are served as static HTML pages that fetch your OpenAPI schema from the `openapi_url` (default: `/openapi.json`) and render the documentation dynamically.
 
-You can customize the URLs for these documentation endpoints using the `docs_url`, `redoc_url`, and `openapi_url` options in `RouterOptions`, or disable serving specific documentation UIs by setting their corresponding URL option to `null`.
+You can customize the URLs for these documentation endpoints using the `docs_url`, `redoc_url`, and `openapi_url` options in `RouterOptions`, customize their shared favicon with `docs_favicon_url`, or disable serving specific documentation UIs by setting their corresponding URL option to `null`.
 
 ---
 

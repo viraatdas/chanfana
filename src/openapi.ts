@@ -79,6 +79,9 @@ export class OpenAPIHandler {
   createDocsRoutes() {
     const base = this.options?.base || "";
     const openapiUrl = this.options?.openapi_url || "/openapi.json";
+    const documentationUiOptions = {
+      faviconUrl: this.options?.docs_favicon_url,
+    };
 
     // When routerHandlesBasePrefix is true (e.g. Hono with basePath()),
     // the router adds the base prefix to routes automatically, so we skip it
@@ -101,7 +104,7 @@ export class OpenAPIHandler {
     if (!docsDisabled && !openapiDisabled) {
       const docsPath = this.options?.docs_url || "/docs";
       this.router.get(docsPath, () => {
-        return new Response(getSwaggerUI(base + openapiUrl), {
+        return new Response(getSwaggerUI(base + openapiUrl, documentationUiOptions), {
           headers: {
             "content-type": "text/html; charset=UTF-8",
           },
@@ -114,7 +117,7 @@ export class OpenAPIHandler {
     if (!redocDisabled && !openapiDisabled) {
       const redocPath = this.options?.redoc_url || "/redocs";
       this.router.get(redocPath, () => {
-        return new Response(getReDocUI(base + openapiUrl), {
+        return new Response(getReDocUI(base + openapiUrl, documentationUiOptions), {
           headers: {
             "content-type": "text/html; charset=UTF-8",
           },
