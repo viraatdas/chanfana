@@ -192,15 +192,16 @@ class MyEndpoint extends OpenAPIRoute {
 
 ## Parameter Helper Functions Removed (BREAKING)
 
-All parameter helper functions have been removed from Chanfana. You must now use native Zod schemas directly.
+Most parameter helper functions have been removed from Chanfana. You should use native Zod schemas directly for new code.
+
+`Str()`, `Arr()`, `Obj()`, `convertParams()`, and `legacyTypeIntoZod()` remain available as deprecated compatibility helpers for older code.
 
 **Removed functions:**
-- `Str()`, `Num()`, `Int()`, `Bool()`
+- `Num()`, `Int()`, `Bool()`
 - `DateTime()`, `DateOnly()`
 - `Email()`, `Uuid()`, `Hostname()`
 - `Ipv4()`, `Ipv6()`, `Ip()`
 - `Regex()`, `Enumeration()`
-- `convertParams()`
 
 ### Migration Guide
 
@@ -209,6 +210,8 @@ Replace the helper functions with their Zod equivalents:
 | Old Helper | New Zod Equivalent |
 |------------|-------------------|
 | `Str()` | `z.string()` |
+| `Arr(schema)` | `z.array(schema)` |
+| `Obj({ ... })` | `z.object({ ... })` |
 | `Num()` | `z.number()` |
 | `Int()` | `z.number().int()` |
 | `Bool()` | `z.boolean()` |

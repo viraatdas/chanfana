@@ -319,9 +319,13 @@ class CreateOrderEndpoint extends OpenAPIRoute {
 
 If you're migrating from older versions of Chanfana that used parameter helpers, here's the mapping:
 
+`Str()`, `Arr()`, and `Obj()` remain available as deprecated compatibility helpers for older code. New code should use native Zod schemas directly.
+
 | Old Helper | New Zod Equivalent |
 |------------|-------------------|
 | `Str()` | `z.string()` |
+| `Arr(schema)` | `z.array(schema)` |
+| `Obj({ ... })` | `z.object({ ... })` |
 | `Num()` | `z.number()` |
 | `Int()` | `z.number().int()` |
 | `Bool()` | `z.boolean()` |

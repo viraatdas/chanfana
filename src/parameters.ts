@@ -1,8 +1,180 @@
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
-import type { AnyZodObject, RouteParameter } from "./types";
+import type { AnyZodObject, ParameterType, RouteParameter } from "./types";
 
 extendZodWithOpenApi(z);
+
+type DefinedDefaultValue = {} | null;
+type OptionalParameterType = ParameterType & { required: false };
+type DefaultParameterType = ParameterType & { default: DefinedDefaultValue };
+type ConvertParamsResult<T extends z.ZodType, P extends ParameterType | undefined> = P extends DefaultParameterType
+  ? P extends OptionalParameterType
+    ? z.ZodDefault<z.ZodOptional<T>>
+    : z.ZodDefault<T>
+  : P extends OptionalParameterType
+    ? z.ZodOptional<T>
+    : T;
+
+function isZodType(schema: unknown): schema is z.ZodType {
+  return (
+    typeof schema === "object" &&
+    schema !== null &&
+    "_zod" in schema &&
+    "safeParse" in schema &&
+    typeof (schema as z.ZodType).safeParse === "function"
+  );
+}
+
+/**
+ * @deprecated Use native Zod schemas directly.
+ */
+export function convertParams<T extends z.ZodType, P extends ParameterType | undefined = undefined>(
+  field: T,
+  params?: P,
+): ConvertParamsResult<T, P> {
+  if (!params) return field as ConvertParamsResult<T, P>;
+
+  let schema: z.ZodType = field;
+
+  if (params.required === false) {
+    schema = schema.optional();
+  }
+
+  if (params.description) {
+    schema = schema.describe(params.description);
+  }
+
+  if (params.default !== undefined) {
+    schema = schema.default(params.default);
+  }
+
+  const openapiParams: Record<string, unknown> = {};
+  if (params.deprecated !== undefined) {
+    openapiParams.deprecated = params.deprecated;
+  }
+  if (params.example !== undefined) {
+    openapiParams.example = params.example;
+  }
+  if (params.format) {
+    openapiParams.format = params.format;
+  }
+
+  if (Object.keys(openapiParams).length > 0) {
+    schema = schema.openapi(openapiParams);
+  }
+
+  return schema as ConvertParamsResult<T, P>;
+}
+
+/**
+ * @deprecated Use native Zod schemas directly.
+ */
+export function legacyTypeIntoZod<T extends z.ZodType, P extends ParameterType | undefined = undefined>(
+  type: T,
+  params?: P,
+): ConvertParamsResult<T, P>;
+export function legacyTypeIntoZod<P extends ParameterType | undefined = undefined>(
+  type: unknown,
+  params?: P,
+): ConvertParamsResult<z.ZodType, P>;
+export function legacyTypeIntoZod(type: unknown, params?: ParameterType): z.ZodType {
+  if (type === null) {
+    return Str({ ...params, required: false });
+  }
+
+  if (isZodType(type)) {
+    return convertParams(type, params);
+  }
+
+  if (type === String) {
+    return Str(params);
+  }
+
+  if (typeof type === "string") {
+    return Str({ ...params, example: type });
+  }
+
+  if (type === Number) {
+    return convertParams(z.number(), params);
+  }
+
+  if (typeof type === "number") {
+    return convertParams(z.number(), { ...params, example: type });
+  }
+
+  if (type === Boolean) {
+    return convertParams(z.boolean(), params);
+  }
+
+  if (typeof type === "boolean") {
+    return convertParams(z.boolean(), { ...params, example: type });
+  }
+
+  if (type === Date) {
+    return convertParams(z.iso.datetime(), params);
+  }
+
+  if (Array.isArray(type)) {
+    if (type.length === 0) {
+      throw new Error("Arr must have a type");
+    }
+
+    return Arr(type[0], params);
+  }
+
+  if (typeof type === "object") {
+    return Obj(type as Record<string, unknown>, params);
+  }
+
+  if (typeof type === "function") {
+    return legacyTypeIntoZod(type(params));
+  }
+
+  throw new Error("Unsupported legacy type");
+}
+
+/**
+ * @deprecated Use `z.string()` directly.
+ */
+export function Str<P extends ParameterType | undefined = undefined>(params?: P): ConvertParamsResult<z.ZodString, P> {
+  return convertParams<z.ZodString, P>(z.string(), params);
+}
+
+/**
+ * @deprecated Use `z.array()` directly.
+ */
+export function Arr<T extends z.ZodType, P extends ParameterType | undefined = undefined>(
+  innerType: T,
+  params?: P,
+): ConvertParamsResult<z.ZodArray<T>, P>;
+export function Arr<P extends ParameterType | undefined = undefined>(
+  innerType: unknown,
+  params?: P,
+): ConvertParamsResult<z.ZodArray<z.ZodType>, P>;
+export function Arr(innerType: unknown, params?: ParameterType): z.ZodType {
+  return convertParams(legacyTypeIntoZod(innerType).array(), params);
+}
+
+/**
+ * @deprecated Use `z.object()` directly.
+ */
+export function Obj<T extends z.ZodRawShape, P extends ParameterType | undefined = undefined>(
+  fields: T,
+  params?: P,
+): ConvertParamsResult<z.ZodObject<T>, P>;
+export function Obj<P extends ParameterType | undefined = undefined>(
+  fields: object,
+  params?: P,
+): ConvertParamsResult<z.ZodObject<any>, P>;
+export function Obj(fields: object, params?: ParameterType): z.ZodType {
+  const parsed: Record<string, z.ZodType> = {};
+
+  for (const [key, value] of Object.entries(fields)) {
+    parsed[key] = legacyTypeIntoZod(value);
+  }
+
+  return convertParams(z.object(parsed), params);
+}
 
 /**
  * Helper function to unwrap optional/nullable types and check instanceof.
