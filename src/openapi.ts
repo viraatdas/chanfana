@@ -19,6 +19,56 @@ export type OpenAPIRouterType<M> = {
  */
 export type HttpMethod = "get" | "head" | "post" | "put" | "delete" | "patch";
 
+function joinPath(base: string, path: string): string {
+  if (!base) {
+    return path.startsWith("/") ? path : `/${path}`;
+  }
+
+  return `${base}/${path}`.replaceAll(/\/+(\/|$)/g, "$1");
+}
+
+function joinPathPreservingTrailingSlash(base: string, path: string): string {
+  const joinedPath = joinPath(base, path);
+
+  if (path.endsWith("/") && !joinedPath.endsWith("/")) {
+    return `${joinedPath}/`;
+  }
+
+  return joinedPath;
+}
+
+function getRelativePath(fromPath: string, toPath: string): string {
+  const normalizedFromPath = joinPath("", fromPath);
+  const fromSegments = normalizedFromPath
+    .replace(/^\/+|\/+$/g, "")
+    .split("/")
+    .filter(Boolean);
+  const toSegments = joinPath("", toPath)
+    .replace(/^\/+|\/+$/g, "")
+    .split("/")
+    .filter(Boolean);
+
+  if (!normalizedFromPath.endsWith("/")) {
+    fromSegments.pop();
+  }
+
+  let commonSegments = 0;
+  while (
+    commonSegments < fromSegments.length &&
+    commonSegments < toSegments.length &&
+    fromSegments[commonSegments] === toSegments[commonSegments]
+  ) {
+    commonSegments++;
+  }
+
+  const relativeSegments = [
+    ...Array(fromSegments.length - commonSegments).fill(".."),
+    ...toSegments.slice(commonSegments),
+  ];
+
+  return relativeSegments.join("/") || ".";
+}
+
 /**
  * Handles the generation of OpenAPI schema and serves the documentation UI.
  *
@@ -36,7 +86,7 @@ export class OpenAPIHandler {
    * When true, the underlying router handles base path prefixing for route
    * registration (e.g. Hono's basePath()). Doc route paths will be registered
    * without the base prefix since the router adds it automatically.
-   * The base is still used for schema generation and HTML references.
+   * The base is still used for schema generation and docs schema references.
    *
    * This is a getter (not a field) so that subclass overrides take effect
    * even when accessed during the base class constructor (createDocsRoutes).
@@ -73,6 +123,24 @@ export class OpenAPIHandler {
   }
 
   /**
+   * Returns the OpenAPI schema URL embedded in the docs UI.
+   *
+   * Hono apps can be mounted under a parent app with app.route("/prefix", app).
+   * The child app cannot observe that parent prefix, so Hono docs use a relative
+   * schema URL that resolves correctly both before and after mounting.
+   */
+  private getDocsSchemaUrl(docsPath: string, openapiUrl: string): string {
+    const base = this.options?.base || "";
+    const openapiPath = joinPath(base, openapiUrl);
+
+    if (!this.routerHandlesBasePrefix) {
+      return openapiPath;
+    }
+
+    return getRelativePath(joinPathPreservingTrailingSlash(base, docsPath), openapiPath);
+  }
+
+  /**
    * Creates the documentation routes for Swagger UI, ReDoc, and OpenAPI JSON/YAML.
    * Respects the base path configuration for consistent URL generation.
    */
@@ -82,8 +150,8 @@ export class OpenAPIHandler {
 
     // When routerHandlesBasePrefix is true (e.g. Hono with basePath()),
     // the router adds the base prefix to routes automatically, so we skip it
-    // in route registration paths. The full base+url is still used in HTML
-    // content so the browser can resolve the correct URL.
+    // in route registration paths. Docs HTML calculates the schema URL from
+    // the externally visible docs and schema paths.
     const routeBase = this.routerHandlesBasePrefix ? "" : base;
 
     const docsDisabled = this.options?.docs_url === null;
@@ -101,7 +169,7 @@ export class OpenAPIHandler {
     if (!docsDisabled && !openapiDisabled) {
       const docsPath = this.options?.docs_url || "/docs";
       this.router.get(docsPath, () => {
-        return new Response(getSwaggerUI(base + openapiUrl), {
+        return new Response(getSwaggerUI(this.getDocsSchemaUrl(docsPath, openapiUrl)), {
           headers: {
             "content-type": "text/html; charset=UTF-8",
           },
@@ -114,7 +182,7 @@ export class OpenAPIHandler {
     if (!redocDisabled && !openapiDisabled) {
       const redocPath = this.options?.redoc_url || "/redocs";
       this.router.get(redocPath, () => {
-        return new Response(getReDocUI(base + openapiUrl), {
+        return new Response(getReDocUI(this.getDocsSchemaUrl(redocPath, openapiUrl)), {
           headers: {
             "content-type": "text/html; charset=UTF-8",
           },
@@ -126,7 +194,7 @@ export class OpenAPIHandler {
     // OpenAPI JSON and YAML endpoints
     if (!openapiDisabled) {
       // JSON endpoint
-      this.router.get(routeBase + openapiUrl, () => {
+      this.router.get(joinPath(routeBase, openapiUrl), () => {
         return new Response(JSON.stringify(this.getGeneratedSchema()), {
           headers: {
             "content-type": "application/json;charset=UTF-8",
@@ -137,7 +205,7 @@ export class OpenAPIHandler {
 
       // YAML endpoint - use proper regex to only replace trailing .json
       const yamlUrl = openapiUrl.replace(/\.json$/, ".yaml");
-      this.router.get(routeBase + yamlUrl, () => {
+      this.router.get(joinPath(routeBase, yamlUrl), () => {
         return new Response(yaml.dump(this.getGeneratedSchema()), {
           headers: {
             "content-type": "text/yaml;charset=UTF-8",

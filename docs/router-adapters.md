@@ -69,6 +69,28 @@ export default app;
     *   **Base path:** Chanfana automatically detects Hono's `basePath()`. You can use either `fromHono(new Hono().basePath('/api'))` or `fromHono(new Hono(), { base: '/api' })` — both configure route matching, schema generation, and documentation URLs correctly. Do not combine both approaches.
 4.  **Use `openapi` to Register Routes:** Use the `openapi` instance (returned by `fromHono`) to register your `OpenAPIRoute` classes for different HTTP methods (`get`, `post`, `put`, `delete`, `patch`, `all`, `on`, `route`). These methods work similarly to Hono's routing methods but are extended with Chanfana's OpenAPI features.
 
+### Mounting a Chanfana Hono App Under a Prefix
+
+You can initialize Chanfana on a Hono sub-app and mount that sub-app under a parent Hono route:
+
+```typescript
+const api = new Hono();
+const openapi = fromHono(api, {
+    schema: {
+        servers: [{ url: 'https://api.example.com/v1' }],
+    },
+});
+
+openapi.get('/api/tasks', TaskListEndpoint);
+
+const app = new Hono();
+app.route('/v1', api);
+```
+
+In this setup, Hono serves the documentation and schema routes at `/v1/docs`, `/v1/redocs`, and `/v1/openapi.json`. Chanfana's Swagger UI and ReDoc pages use relative schema URLs, so the default `openapi_url: '/openapi.json'` works after the parent mount. You do not need to change it to `openapi_url: 'openapi.json'`.
+
+Chanfana cannot detect the parent `app.route('/v1', api)` prefix while it is generating the OpenAPI document inside `api`. If you want Swagger UI's "Try it out" button to call `/v1/...` URLs, include the mount prefix in `schema.servers`, as shown above. Do not also pass `base: '/v1'` for the same parent mount; use `base` or Hono's `basePath()` when the Chanfana router itself should own the prefix.
+
 ### Extending Existing Hono Applications
 
 `fromHono` is designed to be non-intrusive and can be easily integrated into existing Hono applications without requiring major code changes. You can gradually add OpenAPI documentation and validation to your existing routes by converting your route handlers to `OpenAPIRoute` classes and registering them using the `openapi` instance.

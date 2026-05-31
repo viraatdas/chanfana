@@ -178,8 +178,32 @@ describe("routerOptions Hono", () => {
     expect(request.status).toEqual(200);
     expect(request.headers.get("content-type")).toContain("text/html");
     const html = await request.text();
-    // Swagger UI should reference the correct openapi.json URL
-    expect(html).toContain("/api/openapi.json");
+    // Swagger UI uses a relative schema URL so Hono apps keep working after parent app.route() mounts.
+    expect(html).toContain("url: 'openapi.json'");
+  });
+
+  it("hono with base defined and trailing-slash docs route references parent schema URL", async () => {
+    const router = fromHono(new Hono(), {
+      base: "/api",
+      docs_url: "/docs/",
+      redoc_url: "/redocs/",
+    });
+    router.get("/todo", EndpointWithOperationId);
+
+    const docsRequest = await router.fetch(new Request("http://localhost/api/docs/"));
+    const docsHtml = await docsRequest.text();
+
+    expect(docsRequest.status).toEqual(200);
+    expect(docsHtml).toContain("url: '../openapi.json'");
+
+    const redocRequest = await router.fetch(new Request("http://localhost/api/redocs/"));
+    const redocHtml = await redocRequest.text();
+
+    expect(redocRequest.status).toEqual(200);
+    expect(redocHtml).toContain('spec-url="../openapi.json"');
+
+    const schemaRequest = await router.fetch(new Request("http://localhost/api/openapi.json"));
+    expect(schemaRequest.status).toEqual(200);
   });
 
   it("hono with base defined - route without base prefix returns 404", async () => {
@@ -285,7 +309,7 @@ describe("routerOptions Hono with pre-existing basePath", () => {
     const docsReq = await router.fetch(new Request("http://localhost/api/docs"));
     expect(docsReq.status).toEqual(200);
     const docsHtml = await docsReq.text();
-    expect(docsHtml).toContain("/api/openapi.json");
+    expect(docsHtml).toContain("url: 'openapi.json'");
   });
 
   it("hono with pre-existing basePath and chanfana base throws error", () => {

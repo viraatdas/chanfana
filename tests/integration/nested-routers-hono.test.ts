@@ -41,6 +41,31 @@ class ToDoGet extends OpenAPIRoute {
   }
 }
 
+class TaskListEndpoint extends OpenAPIRoute {
+  schema = {
+    tags: ["Tasks"],
+    summary: "List tasks",
+    responses: {
+      "200": {
+        description: "Tasks",
+        content: {
+          "application/json": {
+            schema: z.object({
+              tasks: z.array(z.object({ name: z.string() })),
+            }),
+          },
+        },
+      },
+    },
+  };
+
+  async handle(_request: Request, _env: any, _context: any) {
+    return {
+      tasks: [{ name: "Test task" }],
+    };
+  }
+}
+
 const innerRouter = fromHono(new Hono());
 
 innerRouter.all("/todo/:id", ToDoGet);
@@ -188,5 +213,43 @@ describe("innerRouter", () => {
       },
       webhooks: {},
     });
+  });
+
+  it("mounted sub-app docs use relative OpenAPI schema URLs", async () => {
+    const api = new Hono();
+    const openapi = fromHono(api, {
+      schema: {
+        servers: [
+          {
+            url: "https://api.example.com/v1",
+          },
+        ],
+      },
+    });
+
+    openapi.get("/api/tasks", TaskListEndpoint);
+
+    const app = new Hono();
+    app.route("/v1", api);
+
+    const docsRequest = await app.fetch(new Request("https://api.example.com/v1/docs"));
+    const docsHtml = await docsRequest.text();
+
+    expect(docsRequest.status).toEqual(200);
+    expect(docsHtml).toContain("url: 'openapi.json'");
+    expect(docsHtml).not.toContain("url: '/openapi.json'");
+
+    const redocRequest = await app.fetch(new Request("https://api.example.com/v1/redocs"));
+    const redocHtml = await redocRequest.text();
+
+    expect(redocRequest.status).toEqual(200);
+    expect(redocHtml).toContain('spec-url="openapi.json"');
+
+    const schemaRequest = await app.fetch(new Request("https://api.example.com/v1/openapi.json"));
+    const schema = (await schemaRequest.json()) as { paths: Record<string, any>; servers?: Array<{ url: string }> };
+
+    expect(schemaRequest.status).toEqual(200);
+    expect(schema.paths["/api/tasks"]).toBeDefined();
+    expect(schema.servers).toEqual([{ url: "https://api.example.com/v1" }]);
   });
 });

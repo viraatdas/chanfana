@@ -41,9 +41,11 @@ const openapi = fromHono(app, {
             { name: 'products', description: 'Operations related to products' },
         ],
     },
-    docs_url: '/api/v1/docs',
-    redoc_url: '/api/v1/redocs',
-    openapi_url: '/api/v1/openapi.json',
+    // These paths are relative to the Chanfana router. With Hono, base applies
+    // the /api/v1 prefix to the served docs and schema routes.
+    docs_url: '/docs',
+    redoc_url: '/redocs',
+    openapi_url: '/openapi.json',
     openapiVersion: '3.1', // or '3' for OpenAPI v3.0.3
     generateOperationIds: true,
     raiseUnknownParameters: false,
@@ -139,6 +141,10 @@ These options control the URLs at which Chanfana serves the OpenAPI documentatio
 *   **`openapi_url`:** URL path to serve the raw OpenAPI JSON schema. Set to `null` to disable serving the OpenAPI schema.
 
 Chanfana automatically creates routes in your router to serve these documentation UIs and the OpenAPI schema at the specified URLs.
+
+When using Hono with `base` or `new Hono().basePath()`, keep these options relative to the Chanfana router. For example, `fromHono(new Hono(), { base: '/api/v1', docs_url: '/docs' })` serves Swagger UI at `/api/v1/docs`. Do not repeat the base prefix in `docs_url`, `redoc_url`, or `openapi_url`.
+
+If a parent Hono app mounts the Chanfana app with `app.route('/v1', api)`, Chanfana cannot detect that parent prefix while generating the OpenAPI document. The docs UI uses a relative schema URL so the default `/docs` page can still load the mounted `/v1/openapi.json` schema. To make Swagger UI's "Try it out" requests include the mount prefix, set `schema.servers` to the public API URL including the parent prefix, such as `https://api.example.com/v1`.
 
 ### `openapiVersion`: Selecting OpenAPI Version (3 or 3.1)
 
